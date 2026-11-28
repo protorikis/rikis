@@ -124,6 +124,9 @@ def _pull_and_run_job(client: httpx.Client, server_url: str, runtimes: dict[str,
                 temperature=params.get("temperature"),
                 thinking=params.get("thinking", True),
                 preserve_thinking=params.get("preserve_thinking"),
+                reasoning_effort=params.get("reasoning_effort"),
+                max_tokens=params.get("max_tokens"),
+                seed=params.get("seed"),
                 history=history if multi_turn else None,
             )
             result = {

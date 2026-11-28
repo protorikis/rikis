@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import re
 import time
 from dataclasses import dataclass
 
@@ -16,6 +17,11 @@ class LLMResult:
     generation_seconds: float
     tokens_generated: int
     tokens_per_second: float
+
+
+def _effort_value(effort: str | float) -> str | float:
+    """A numeric effort ("0.7": some chat templates take a number from 0.0 to 0.99) is sent as a number, any other value as given."""
+    return float(effort) if isinstance(effort, str) and re.fullmatch(r"\d+(\.\d+)?", effort) else effort
 
 
 class Runtime:
@@ -34,10 +40,10 @@ class Runtime:
         resp.raise_for_status()
         return [m["id"] for m in resp.json().get("data", [])]
 
-    def run_prompt(self, prompt: str, model: str, *, temperature: float | None = None, thinking: bool = True, preserve_thinking: bool | None = None, history: list | None = None) -> LLMResult:
-        return self._openai_stream(prompt, model, temperature=temperature, thinking=thinking, preserve_thinking=preserve_thinking, history=history)
+    def run_prompt(self, prompt: str, model: str, *, temperature: float | None = None, thinking: bool = True, preserve_thinking: bool | None = None, reasoning_effort: str | None = None, max_tokens: int | None = None, seed: int | None = None, history: list | None = None) -> LLMResult:
+        return self._openai_stream(prompt, model, temperature=temperature, thinking=thinking, preserve_thinking=preserve_thinking, reasoning_effort=reasoning_effort, max_tokens=max_tokens, seed=seed, history=history)
 
-    def _openai_stream(self, prompt: str, model: str, *, temperature: float | None = None, thinking: bool = True, preserve_thinking: bool | None = None, history: list | None = None, extra_messages: list | None = None) -> LLMResult:
+    def _openai_stream(self, prompt: str, model: str, *, temperature: float | None = None, thinking: bool = True, preserve_thinking: bool | None = None, reasoning_effort: str | None = None, max_tokens: int | None = None, seed: int | None = None, history: list | None = None, extra_messages: list | None = None) -> LLMResult:
         messages = (history or []) + [{"role": "user", "content": prompt}]
         if extra_messages:
             messages += extra_messages
@@ -51,12 +57,21 @@ class Runtime:
         if not thinking:
             chat_template_kwargs["enable_thinking"] = False
             payload["reasoning_effort"] = "none"
+        elif reasoning_effort:
+            # sent both ways: runtimes differ in whether they map the top-level field into the chat template
+            effort = _effort_value(reasoning_effort)
+            payload["reasoning_effort"] = effort
+            chat_template_kwargs["reasoning_effort"] = effort
         if preserve_thinking:
             chat_template_kwargs["preserve_thinking"] = True
         if chat_template_kwargs:
             payload["chat_template_kwargs"] = chat_template_kwargs
         if temperature is not None:
             payload["temperature"] = temperature
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        if seed is not None:
+            payload["seed"] = seed
 
         t_start = time.time()
         t_first_token: float | None = None
